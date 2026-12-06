@@ -27,6 +27,11 @@ public final class SelfTest {
         check(Lobby.pick(page, "LIGHT TOWER") == 2, "map case and spaces");
         check(Lobby.pick(page, "page") == -1 && Lobby.pick(page, "random") == -1 && Lobby.pick(page, "close") == -1, "buttons aren't maps");
         check(Lobby.pick(page, "aquarium") == -1, "missing map");
+        check(Lobby.pick(Arrays.asList("§aEnclosed", "§aClose"), "enclosed") == 0, "a map with a button's word in it");
+        check(Lobby.pick(Arrays.asList("§aHollow Nights"), "llow") == -1, "not anywhere in the name");
+        check(Lobby.find(Arrays.asList("§bRandom Favorite", "§aRandom Map"), java.util.regex.Pattern.compile("^random map$", java.util.regex.Pattern.CASE_INSENSITIVE)) == 1,
+                "Random Map, not Random Favorite");
+        check(Math.abs(Lobby.reach(0, 64, 0, 0, 64, 3.3) - 3.0) < 0.001, "reach from the eyes to the box");
         check(Lobby.find(page, java.util.regex.Pattern.compile("next page", java.util.regex.Pattern.CASE_INSENSITIVE)) == 4, "next page");
         float[] a = Lobby.angles(0, 64, 0, 0, 65.62, 10);   // straight ahead (+z) at eye height
         check(Math.abs(a[0]) < 0.01 && Math.abs(a[1]) < 0.01, "angles ahead " + Arrays.toString(a));
@@ -37,7 +42,8 @@ public final class SelfTest {
         check(Lobby.yawGap(359, 1) == 2 && Lobby.yawGap(-170, 190) == 0 && Lobby.yawGap(10, 100) == 90, "yaw gap");
         double[] aim = Lobby.stickAim(-3.5, 68, -11.5, -37, -1, new java.util.Random(1));   // Doubles NPC from the spawn
         check(aim[0] == -4 && aim[1] >= 67.82 && aim[1] <= 67.92, "stick aims at the face toward you " + Arrays.toString(aim));
-        check(Lobby.stops("Woah there, slow down!", false) != null, "slow down");
+        check(Lobby.SLOW_DOWN.equals(Lobby.stops("Woah there, slow down!", false)), "slow down");
+        check("The Teleport Stick is on cooldown".equals(Lobby.stops("You must wait 3s before using this gadget again!", false)), "stick cooldown");
         check(Lobby.stops("You have left too many Bed Wars games early", false) != null, "blocked");
         check(Lobby.stops("Your party is too large for this game!", true) != null, "error after the click");
         check(Lobby.stops("Your party is too large for this game!", false) == null, "error before the click");
