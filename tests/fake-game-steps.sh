@@ -24,10 +24,13 @@ T="[0-9.]*s"
 wait_for "$O" "Last /req §8» §7in lobby $T, NPC found $T, aimed stick $T, teleported $T, aimed at NPC $T, NPC menu open $T, clicked selector $T, map page 1 $T, map page 2 $T, clicked map $T, joined $T (menu from right-click)"
 echo "ok  /req lighthouse: /l bedwars, Teleport Stick, NPC, map selector, next page, joined, menus off the screen"
 
-# in a game: refused
+# from a game (or its pregame lobby): /l bedwars first, then the map
 wait_for "$L" "location .*mini9"
+N=$(lines "SERVER GOT C01PacketChatMessage /l bedwars")
 say "/req glacier"
-wait_for "$O" "/req works from a lobby"
+for _ in $(seq 1 100); do grep -q "GAME sent to Glacier" "$O" && break; sleep 0.1; done
+grep -q "GAME sent to Glacier" "$O" || fail "/req from a game: $(grep 'GAME sent\|queue' "$O" | tail -3)"
+[ "$(lines "SERVER GOT C01PacketChatMessage /l bedwars")" -gt "$N" ] || fail "didn't go to the Bed Wars lobby first"
 # random, already next to the NPC (no stick, no /l)
 flag location "lobby7 BEDWARS bedwarslobby7 LOBBY -"
 sleep 1
@@ -36,7 +39,7 @@ say "/req 2s random"
 for _ in $(seq 1 100); do grep -q "GAME sent to Random Map" "$O" && break; sleep 0.1; done
 grep -q "GAME sent to Random Map" "$O" || fail "/req random: $(grep 'GAME sent\|queue' "$O" | tail -3)"
 [ "$(lines "GAME USE")" = "$USES" ] || fail "used the stick next to the NPC"
-echo "ok  /req random next to the NPC; refused in a game"
+echo "ok  /req from a game goes to the lobby first; /req random next to the NPC"
 
 # a map on no page: not in rotation, the menu closed
 flag location "lobby7 BEDWARS bedwarslobby7 LOBBY -"
@@ -71,14 +74,4 @@ sleep 0.5
 say "/l"
 wait_for "$O" "Stopped queuing §daquarium§7 (you typed /l)."
 echo "ok  stops on Hypixel's slow down (and waits before the next), /req stop and a moving command; one at a time"
-# not a lobby Hypixel named (a server with no lobby): nothing is sent
-flag location "-"
-sleep 0.5
-N=$(lines "SERVER GOT C01PacketChatMessage"); R=$(lines "/req works from a lobby")
-say "/req aquarium"
-for _ in $(seq 1 50); do [ "$(lines "/req works from a lobby")" -gt "$R" ] && break; sleep 0.1; done
-[ "$(lines "/req works from a lobby")" -gt "$R" ] || fail "not refused outside a lobby"
-sleep 0.5
-[ "$(lines "SERVER GOT C01PacketChatMessage")" = "$N" ] || fail "sent something without knowing it's in a lobby"
-echo "ok  refused (nothing sent) where Hypixel names no lobby"
 echo "ALL PASSED"

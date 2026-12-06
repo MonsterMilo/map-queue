@@ -10,7 +10,8 @@ from the lobby, the way you'd do it by hand.
    in rotation.
 
 Hypixel's menus stay off your screen, and a plain screen covers the game while it works. It only runs
-when you type it, and only from a Hypixel lobby.
+when you type it, from anywhere on Hypixel (a game or its pregame lobby too: it goes to the Bed Wars
+lobby first).
 
 ## Install
 
