@@ -248,7 +248,7 @@ final class Run implements Runnable {
                 if (rnd >= 0) return join(shown, rnd, "Random map");
             } else {
                 int hit = Lobby.pick(names, map);
-                if (hit >= 0) return join(shown, hit, Lobby.strip(names.get(hit)));
+                if (hit >= 0) return join(shown, hit, Lobby.mapName(names.get(hit)));
             }
             int more = Lobby.find(names, NEXT);
             if (more < 0) {

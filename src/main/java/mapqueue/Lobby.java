@@ -42,6 +42,9 @@ final class Lobby {
         }
     }
 
+    /** A map's name as Hypixel shows it, without its "NEW!" tag ("Atlas Prime §b§lNEW!"). */
+    static String mapName(String s) { return strip(s).replaceAll("\\s*NEW!$", ""); }
+
     /** Without colour codes, trimmed. */
     static String strip(String s) { return s == null ? "" : s.replaceAll("§.", "").trim(); }
 
@@ -54,7 +57,8 @@ final class Lobby {
     }
 
     /** Whole item names that aren't maps ("Enclosed" is a map: only the whole name counts). */
-    private static final Pattern NAV = Pattern.compile("^(next page|previous page|close|go back|random.*)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern NAV = Pattern.compile("^(next page|previous page|close|go back|random.*|.*click for (next|previous|last) page.*)$",
+            Pattern.CASE_INSENSITIVE);
 
     /**
      * The menu slot whose item names {@code want}: the same name, else one starting with it, else one
