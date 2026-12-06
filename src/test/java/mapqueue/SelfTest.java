@@ -1,0 +1,55 @@
+package mapqueue;
+
+import java.util.Arrays;
+import java.util.List;
+
+/** Checks the lobby logic without the game: modes, names, map picking, angles, Hypixel's lines. */
+public final class SelfTest {
+    private static int failed;
+
+    private static void check(boolean ok, String what) {
+        if (!ok) {
+            failed++;
+            System.out.println("FAIL " + what);
+        }
+    }
+
+    public static void main(String[] args) {
+        check(Lobby.Mode.byWord("2s") == Lobby.Mode.DOUBLES && Lobby.Mode.byWord("Quads") == Lobby.Mode.FOURS
+                && Lobby.Mode.byWord("4v4") == Lobby.Mode.FOUR_V_FOUR && Lobby.Mode.byWord("lighthouse") == null, "mode words");
+        check(Lobby.Mode.byLocation("BEDWARS_FOUR_THREE") == Lobby.Mode.THREES && Lobby.Mode.byLocation("LOBBY") == null, "location modes");
+        check(Lobby.holoNames("§bDoubles§7 [v1.11.3]", Lobby.Mode.DOUBLES) && !Lobby.holoNames("§bDoubles§7 [v1.11.3]", Lobby.Mode.SOLO)
+                && Lobby.holoNames("§b4v4", Lobby.Mode.FOUR_V_FOUR) && !Lobby.holoNames("§b4v4v4v4", Lobby.Mode.FOUR_V_FOUR), "holograms");
+        List<String> page = Arrays.asList(null, "§aLighthouse", "§aLight Tower", "§aGlacier", "§aNext Page", "§aRandom Map", "§cClose");
+        check(Lobby.pick(page, "lighthouse") == 1, "exact map");
+        check(Lobby.pick(page, "light") == 1, "map by start (first wins)");
+        check(Lobby.pick(page, "tower") == 2, "map by part");
+        check(Lobby.pick(page, "LIGHT TOWER") == 2, "map case and spaces");
+        check(Lobby.pick(page, "page") == -1 && Lobby.pick(page, "random") == -1 && Lobby.pick(page, "close") == -1, "buttons aren't maps");
+        check(Lobby.pick(page, "aquarium") == -1, "missing map");
+        check(Lobby.find(page, java.util.regex.Pattern.compile("next page", java.util.regex.Pattern.CASE_INSENSITIVE)) == 4, "next page");
+        float[] a = Lobby.angles(0, 64, 0, 0, 65.62, 10);   // straight ahead (+z) at eye height
+        check(Math.abs(a[0]) < 0.01 && Math.abs(a[1]) < 0.01, "angles ahead " + Arrays.toString(a));
+        a = Lobby.angles(0, 64, 0, -10, 65.62, 0);   // -x is yaw 90
+        check(Math.abs(a[0] - 90) < 0.01, "angles west " + Arrays.toString(a));
+        a = Lobby.angles(0, 64, 0, 0, 55.62, 10);   // below: pitch down is positive
+        check(a[1] > 44 && a[1] < 46, "pitch down " + Arrays.toString(a));
+        check(Lobby.yawGap(359, 1) == 2 && Lobby.yawGap(-170, 190) == 0 && Lobby.yawGap(10, 100) == 90, "yaw gap");
+        double[] aim = Lobby.stickAim(-3.5, 68, -11.5, -37, -1, new java.util.Random(1));   // Doubles NPC from the spawn
+        check(aim[0] == -4 && aim[1] >= 67.82 && aim[1] <= 67.92, "stick aims at the face toward you " + Arrays.toString(aim));
+        check(Lobby.stops("Woah there, slow down!", false) != null, "slow down");
+        check(Lobby.stops("You have left too many Bed Wars games early", false) != null, "blocked");
+        check(Lobby.stops("Your party is too large for this game!", true) != null, "error after the click");
+        check(Lobby.stops("Your party is too large for this game!", false) == null, "error before the click");
+        check(Lobby.stops("[MVP+] FailedMyself joined the lobby!", true) == null, "lobby lines");
+        check(Lobby.stops("Steve: you can't do that", true) == null, "player chat");
+        check(Lobby.stops("Party > [VIP] Bob: failed", true) == null, "party chat");
+        check(Lobby.MOVES.matcher("/l bedwars").find() && Lobby.MOVES.matcher("/p warp").find() && !Lobby.MOVES.matcher("/locraw").find()
+                && !Lobby.MOVES.matcher("/lb").find(), "moving commands");
+        if (failed > 0) {
+            System.out.println(failed + " failed");
+            System.exit(1);
+        }
+        System.out.println("self test ok");
+    }
+}
