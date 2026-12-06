@@ -23,8 +23,8 @@ import prism.api.settings.Setting;
 
 /**
  * Map Queue: /req &lt;map&gt; queues a Bed Wars map from the lobby's NPC, the way you would by hand (see
- * {@link Run}). It only runs when you type it, only in Hypixel lobbies, and covers the screen while it
- * works. Event handlers run on the client thread except the packet one, which only counts server changes.
+ * {@link Run}). It only runs when you type it, only on Hypixel (from anywhere there: a game or its
+ * pregame lobby too, with /l bedwars first), and covers the screen while it works. Event handlers run on the client thread except the packet one, which only counts server changes.
  */
 public final class MapQueuePlugin implements Plugin, Run.Owner {
     private static final int ESC = 1;
@@ -115,9 +115,6 @@ public final class MapQueuePlugin implements Plugin, Run.Owner {
         if (r != null) throw new CommandException("Already queuing " + r.map + ": /req stop to stop");
         if (ctx.game().controls() == null) throw new CommandException("/req doesn't work on this client");
         if (!ctx.hypixel().connected()) throw new CommandException("/req works on Hypixel only");
-        Location here = ctx.hypixel().location();
-        if (here == null) throw new CommandException("Hypixel hasn't said where you are yet, try again in a moment");
-        if (here.lobby() == null) throw new CommandException("/req works from a lobby");
         long wait = slowUntil - System.currentTimeMillis();
         if (wait > 0) throw new CommandException("Hypixel asked to slow down: try again in " + (wait / 1000 + 1) + "s");
         Lobby.Mode mode = Lobby.Mode.byWord(args.get(0));
