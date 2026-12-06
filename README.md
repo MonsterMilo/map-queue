@@ -4,12 +4,13 @@ A [Prism](https://github.com/MonsterMilo/prism) plugin: `/req <map>` queues a Be
 from the lobby, the way you'd do it by hand.
 
 1. Not in a Bed Wars lobby: `/l bedwars`. In one but the NPC isn't near: `/stuck`.
-2. The mode's NPC too far away: holds your Teleport Stick and aims it just in front of the NPC.
+2. The mode's NPC out of reach (3 blocks, as for a click by hand): holds your Teleport Stick and aims it
+   just in front of the NPC.
 3. Clicks the NPC, then Map Selector, then the map (going through the pages). A map on no page isn't
    in rotation.
 
 Hypixel's menus stay off your screen, and a plain screen covers the game while it works. It only runs
-when you type it, and only from a lobby.
+when you type it, and only from a Hypixel lobby.
 
 ## Install
 
@@ -25,12 +26,14 @@ when you type it, and only from a lobby.
 |---|---|
 | `/req <map>` | Queues that map in your last Bed Wars mode (Doubles at first) |
 | `/req <mode> <map>` | Queues it in a mode: `solo`, `doubles`, `3s`, `4s`, `4v4` |
-| `/req random` | Picks Random Map |
-| `/req stop` | Stops |
-| `/req last` | How long each step of the last /req took |
+| `/req random` | Picks Random Map (never Random Favorite) |
+| `/req stop` (or `cancel`) | Stops |
+| `/req last` (or `times`) | When each step of the last /req happened |
 
-Part of a name is enough (`/req light` finds Lighthouse). It stops on Esc, `/req stop`, a command
-that moves you (`/l`, `/play`...), a Hypixel error or slow-down, or after 30 seconds.
+The start of a name, or of a word in it, is enough (`/req light` finds Lighthouse, `/req tower` finds
+Light Tower). Your last Bed Wars mode is the one you last played or asked for. It stops on Esc,
+`/req stop`, a command that moves you (`/l`, `/play`...), a Hypixel error or slow-down, or after 30
+seconds. After a slow-down it waits 10 seconds before the next /req.
 
 ## Settings
 
@@ -39,6 +42,7 @@ that moves you (`/l`, `/play`...), a Hypixel error or slow-down, or after 30 sec
 ## Build
 
 ```
+curl -fsSL -o libs/prism-api.jar https://github.com/MonsterMilo/prism/releases/download/v0.51.0/prism-api.jar
 gradle build          # build/libs/map-queue.jar, and the self test
 tests/fake-game.sh /path/to/prism   # runs it in Prism's stand-in game (Linux)
 ```

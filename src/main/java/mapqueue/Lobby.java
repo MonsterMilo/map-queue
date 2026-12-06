@@ -53,11 +53,14 @@ final class Lobby {
         return strip(line).replaceAll("(?i)\\s*\\[v[^\\]]*\\]$", "").equalsIgnoreCase(mode.label);
     }
 
-    private static final Pattern NAV = Pattern.compile("next page|previous page|close|go back|random", Pattern.CASE_INSENSITIVE);
+    /** Whole item names that aren't maps ("Enclosed" is a map: only the whole name counts). */
+    private static final Pattern NAV = Pattern.compile("^(next page|previous page|close|go back|random.*)$", Pattern.CASE_INSENSITIVE);
 
     /**
      * The menu slot whose item names {@code want}: the same name, else one starting with it, else one
-     * containing it (Next Page, Close and the like never count). -1 when none does.
+     * with a word starting with it ("tower": Light Tower). Next Page, Close and the like never count.
+     * -1 when none does. Not "anywhere in the name": pages are looked at one by one, and a loose match
+     * on page 1 would win over the map asked for on page 2.
      */
     static int pick(List<String> names, String want) {
         String w = norm(want);
@@ -68,16 +71,28 @@ final class Lobby {
                 if (name == null || NAV.matcher(strip(name)).find()) continue;
                 String n = norm(name);
                 if (n.isEmpty()) continue;
-                if (pass == 0 ? n.equals(w) : pass == 1 ? n.startsWith(w) : n.contains(w)) return slot;
+                if (pass == 0 ? n.equals(w) : pass == 1 ? n.startsWith(w) : wordStarts(name, w)) return slot;
             }
         }
         return -1;
+    }
+
+    private static boolean wordStarts(String name, String w) {
+        for (String word : strip(name).split("[\\s_-]+")) if (norm(word).startsWith(w)) return true;
+        return false;
     }
 
     /** The first slot whose item's name matches, or -1. */
     static int find(List<String> names, Pattern name) {
         for (int slot = 0; slot < names.size(); slot++) if (names.get(slot) != null && name.matcher(strip(names.get(slot))).find()) return slot;
         return -1;
+    }
+
+    /** From eyes at (x, y + 1.62, z) to the nearest point of a player's box at (tx, ty, tz): how the game measures reach. */
+    static double reach(double x, double y, double z, double tx, double ty, double tz) {
+        double ey = y + 1.62;
+        double cx = Math.max(tx - 0.3, Math.min(x, tx + 0.3)), cy = Math.max(ty, Math.min(ey, ty + 1.8)), cz = Math.max(tz - 0.3, Math.min(z, tz + 0.3));
+        return Math.sqrt((cx - x) * (cx - x) + (cy - ey) * (cy - ey) + (cz - z) * (cz - z));
     }
 
     /** {yaw, pitch} from eyes at (x, y + 1.62, z) to a point, as the game measures them. */
@@ -114,18 +129,22 @@ final class Lobby {
             + "|don't have permission|must be)\\b", Pattern.CASE_INSENSITIVE);
     static final Pattern SLOW = Pattern.compile("woah there, slow down|slow down!|on cooldown|sending commands too fast"
             + "|wait \\d+(\\.\\d+)? ?(s|secs?|seconds?) before", Pattern.CASE_INSENSITIVE);
+    /** A gadget's cooldown (the Teleport Stick), not Hypixel's command limit. */
+    static final Pattern GADGET = Pattern.compile("gadget|teleport stick", Pattern.CASE_INSENSITIVE);
     static final Pattern BLOCKED = Pattern.compile("blocked from joining|left too many .*games early", Pattern.CASE_INSENSITIVE);
     private static final Pattern LOBBY = Pattern.compile("joined the lobby|has joined \\(|has quit|spooked into the lobby|unclaimed leveling reward"
             + "|click here to view", Pattern.CASE_INSENSITIVE);
     private static final Pattern NOT_HYPIXEL = Pattern.compile("^[^:]{1,40}:\\s|^Party >|^Guild >|^From |^To |^Sending you to|^\\[[^\\]]+\\] ",
             Pattern.CASE_INSENSITIVE);
 
+    static final String SLOW_DOWN = "Hypixel asked to slow down";
+
     /** Why a chat line stops /req, or null. {@code clicked}: the NPC was clicked, so Hypixel's errors count. */
     static String stops(String line, boolean clicked) {
         String l = strip(line);
         if (l.isEmpty() || NOT_HYPIXEL.matcher(l).find() || LOBBY.matcher(l).find()) return null;
         if (BLOCKED.matcher(l).find()) return "Blocked from joining games for a while (left games early)";
-        if (SLOW.matcher(l).find()) return "Hypixel said slow down (too many commands)";
+        if (SLOW.matcher(l).find()) return GADGET.matcher(l).find() ? "The Teleport Stick is on cooldown" : SLOW_DOWN;
         if (clicked && ERROR.matcher(l).find()) return l.length() > 70 ? l.substring(0, 67) + "..." : l;
         return null;
     }

@@ -1,13 +1,16 @@
 package mapqueue;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import prism.api.Draw;
 import prism.api.Plugin;
 import prism.api.PluginContext;
+import prism.api.chat.Style;
 import prism.api.command.Command;
 import prism.api.command.CommandCall;
+import prism.api.command.CommandException;
 import prism.api.event.ChatReceiveEvent;
 import prism.api.event.ChatSendEvent;
 import prism.api.event.DisconnectEvent;
@@ -20,19 +23,23 @@ import prism.api.settings.Setting;
 
 /**
  * Map Queue: /req &lt;map&gt; queues a Bed Wars map from the lobby's NPC, the way you would by hand (see
- * {@link Run}). It only runs when you type it, only in lobbies, and covers the screen while it works.
- * Event handlers run on the client thread except the packet one, which only counts server changes.
+ * {@link Run}). It only runs when you type it, only in Hypixel lobbies, and covers the screen while it
+ * works. Event handlers run on the client thread except the packet one, which only counts server changes.
  */
 public final class MapQueuePlugin implements Plugin, Run.Owner {
     private static final int ESC = 1;
+    /** After Hypixel asks to slow down, /req waits this long before it sends anything again. */
+    private static final long SLOW_DOWN_WAIT = 10000;
 
     private PluginContext ctx;
     private Setting<Boolean> cover;
     private final AtomicInteger worlds = new AtomicInteger();
 
     private volatile Run run;
-    private volatile Lobby.Mode seenMode, lastMode;
+    /** The mode last played or asked for. */
+    private volatile Lobby.Mode lastMode;
     private volatile String lastTimes;
+    private volatile long slowUntil;
     /** The action bar line and until when it shows. */
     private volatile String status;
     private volatile long statusUntil;
@@ -40,7 +47,7 @@ public final class MapQueuePlugin implements Plugin, Run.Owner {
     @Override
     public void onEnable(PluginContext ctx) {
         this.ctx = ctx;
-        cover = ctx.settings().section("req", "/req").toggle("cover", "Cover the screen", true)
+        cover = ctx.settings().section("req", "Map Queue").toggle("cover", "Cover the screen", true)
                 .describe("Hides the game behind a plain screen while /req works");
         ctx.commands().register(Command.builder("req")
                 .description("Queues a Bed Wars map from the lobby")
@@ -53,21 +60,27 @@ public final class MapQueuePlugin implements Plugin, Run.Owner {
         ctx.events().on(LocationEvent.class, e -> {
             Location l = e.location();
             Lobby.Mode m = l != null && l.is("BEDWARS") ? Lobby.Mode.byLocation(l.mode()) : null;
-            if (m != null) seenMode = m;
+            if (m != null) lastMode = m;
         });
         ctx.events().on(ChatReceiveEvent.class, this::chat);
         ctx.events().on(ChatSendEvent.class, e -> {
             Run r = run;
             String typed = e.message() == null ? "" : e.message().trim();
-            if (r != null && Lobby.MOVES.matcher(typed).find()) stop(r, "Stopped (you typed " + typed.split(" ")[0] + ")");
+            if (r != null && Lobby.MOVES.matcher(typed).find()) stop(r, "you typed " + typed.split(" ")[0]);
         });
         ctx.events().on(KeyEvent.class, e -> {
             Run r = run;
-            if (r != null && e.pressed() && e.key() == ESC) stop(r, "Stopped");
+            if (r != null && e.pressed() && e.key() == ESC) {
+                e.cancel();   // stops /req, without opening the pause menu
+                stop(r, null);
+            }
         });
         ctx.events().on(DisconnectEvent.class, e -> ctx.scheduler().runOnClientThread(() -> {
             Run r = run;
-            if (r != null) stop(r, "You disconnected");
+            if (r != null) {
+                r.stopped = true;
+                finish(r, false);
+            }
         }));
         ctx.events().on(RenderOverlayEvent.class, this::drawCover);
         if (ctx.game().visuals() != null) ctx.game().visuals().actionBar(() -> System.currentTimeMillis() < statusUntil ? status : null);
@@ -84,44 +97,33 @@ public final class MapQueuePlugin implements Plugin, Run.Owner {
 
     // ------------------------------------------------------------------ the command
 
-    private void command(CommandCall call) {
+    private void command(CommandCall call) throws CommandException {
         List<String> args = call.args();
-        if (args.isEmpty()) {
-            call.reply("§f/req <map>§7, §f/req random§7 or §f/req <mode> <map>§7 (solo, doubles, 3s, 4s, 4v4)");
-            return;
-        }
-        String first = args.get(0).toLowerCase(java.util.Locale.ROOT);
+        if (args.isEmpty()) throw CommandException.usage();
+        String first = args.get(0).toLowerCase(Locale.ROOT);
         if (first.equals("last") || first.equals("times")) {
-            call.reply(lastTimes == null ? "No /req yet" : "Last /req: §f" + lastTimes);
+            call.reply(lastTimes == null ? "No /req yet." : "Last /req" + Style.SEP + lastTimes);
             return;
         }
         if (first.equals("stop") || first.equals("cancel")) {
             Run r = run;
-            if (r == null) call.reply("Not queuing a map");
-            else stop(r, "Stopped");
+            if (r == null) call.reply("Not queuing a map.");
+            else stop(r, null);
             return;
         }
         Run r = run;
-        if (r != null) {
-            call.reply("Already queuing §f" + r.map + "§7. §f/req stop§7 to stop");
-            return;
-        }
-        if (ctx.game().controls() == null) {
-            call.error("/req needs a newer Prism");
-            return;
-        }
+        if (r != null) throw new CommandException("Already queuing " + r.map + ": /req stop to stop");
+        if (ctx.game().controls() == null) throw new CommandException("/req doesn't work on this client");
+        if (!ctx.hypixel().connected()) throw new CommandException("/req works on Hypixel only");
         Location here = ctx.hypixel().location();
-        if (here != null && here.inGame()) {
-            call.error("/req works from a lobby");
-            return;
-        }
+        if (here == null) throw new CommandException("Hypixel hasn't said where you are yet, try again in a moment");
+        if (here.lobby() == null) throw new CommandException("/req works from a lobby");
+        long wait = slowUntil - System.currentTimeMillis();
+        if (wait > 0) throw new CommandException("Hypixel asked to slow down: try again in " + (wait / 1000 + 1) + "s");
         Lobby.Mode mode = Lobby.Mode.byWord(args.get(0));
         String map = String.join(" ", mode != null ? args.subList(1, args.size()) : args).trim();
-        if (map.isEmpty()) {
-            call.reply("Which map? §f/req <mode> <map>");
-            return;
-        }
-        if (mode == null) mode = seenMode != null ? seenMode : lastMode != null ? lastMode : Lobby.Mode.DOUBLES;
+        if (map.isEmpty()) throw new CommandException("Which map? /req <mode> <map>");
+        if (mode == null) mode = lastMode != null ? lastMode : Lobby.Mode.DOUBLES;
         lastMode = mode;
         start(mode, map);
     }
@@ -129,18 +131,18 @@ public final class MapQueuePlugin implements Plugin, Run.Owner {
     private void start(Lobby.Mode mode, String map) {
         Run r = new Run(ctx, this, mode, map);
         run = r;
-        status("§eQueuing §f" + map + " §8(" + mode.label + ")§e...", Run.TIMEOUT);
+        status(Style.TEXT + "Queuing " + Style.PLACE + map + Style.DIM + " (" + mode.label + ")" + Style.TEXT + "…", Run.TIMEOUT);
         Thread t = new Thread(r, "Map Queue /req");
         t.setDaemon(true);
         t.start();
     }
 
-    /** Stops a run from outside (client thread). */
+    /** Stops a run from outside (client thread). {@code why}: null when you stopped it yourself. */
     private void stop(Run r, String why) {
         if (run != r) return;
         r.stopped = true;
         finish(r, false);
-        say("§c/req: " + why);
+        ctx.game().say("Stopped queuing " + Style.PLACE + r.map + Style.TEXT + (why == null ? "." : " (" + why + ")."));
     }
 
     /** From the run's thread. */
@@ -149,9 +151,14 @@ public final class MapQueuePlugin implements Plugin, Run.Owner {
         ctx.scheduler().runOnClientThread(() -> {
             if (run != r) return;
             finish(r, done != null);
-            if (why != null) say("§c/req: " + why);
-            else if (done == null) say("§f" + r.map + " §7isn't in rotation for " + r.mode.label);
-            else status("§a✔ §f" + done, 4000);
+            if (why != null) {
+                if (why.equals(Lobby.SLOW_DOWN)) slowUntil = System.currentTimeMillis() + SLOW_DOWN_WAIT;
+                ctx.game().say(Style.BAD + "Couldn't queue " + Style.PLACE + r.map + Style.BAD + ": " + why + ".");
+            } else if (done == null) {
+                ctx.game().say(Style.PLACE + r.map + Style.TEXT + " isn't in rotation for " + Style.VALUE + r.mode.label + Style.TEXT + ".");
+            } else {
+                status(Style.GOOD + "✔ " + Style.PLACE + done, 4000);
+            }
         });
     }
 
@@ -164,11 +171,6 @@ public final class MapQueuePlugin implements Plugin, Run.Owner {
             ctx.log().warn("/req clean up: " + e);
         }
         if (!joined) statusUntil = 0;
-    }
-
-    private void say(String line) {
-        ctx.game().say(line);
-        status(line, 4000);
     }
 
     private void status(String text, long ms) {
@@ -202,7 +204,7 @@ public final class MapQueuePlugin implements Plugin, Run.Owner {
         Draw d = ctx.game().draw();
         int w = e.width(), h = e.height();
         d.rect(0, 0, w, h, 0xFF0F1115);
-        String title = "Queuing " + Lobby.strip(r.map), step = r.step;
+        String title = "Queuing " + Lobby.strip(r.map), step = r.mode.label + " · " + r.step;
         int fh = d.fontHeight();
         d.text(title, (w - d.textWidth(title)) / 2f, h / 2f - fh - 2, 0xFFFFFFFF);
         d.text("§7" + step, (w - d.textWidth(step)) / 2f, h / 2f + 3, 0xFFAAAAAA);

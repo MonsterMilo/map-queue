@@ -26,8 +26,9 @@ import prism.api.screen.ServerMenu;
  *
  * <ol>
  * <li>Not in a Bed Wars lobby: /l bedwars. Already in one but the mode's NPC isn't near: /stuck.</li>
- * <li>The mode's NPC is the player standing under the hologram with the mode's name. Further than 4
- * blocks: hold the Teleport Stick, aim at the block in front of the NPC, use it once.</li>
+ * <li>The mode's NPC is the Hypixel NPC standing under the hologram with the mode's name. Out of the
+ * game's reach (3 blocks from the eyes): hold the Teleport Stick, aim at the block in front of the NPC,
+ * use it (twice at most).</li>
  * <li>Turn to the NPC and right-click it (left-click if no menu comes).</li>
  * <li>Its menu: Map Selector. The selector: the map, or Next Page. Not on any page: not in rotation.</li>
  * </ol>
@@ -35,11 +36,12 @@ import prism.api.screen.ServerMenu;
  */
 final class Run implements Runnable {
     static final long TIMEOUT = Long.getLong("mapqueue.timeout", 30000L);
-    private static final double REACH = 4;
+    /** The game's reach is 3 blocks from the eyes to the box; a little less, to be sure. */
+    static final double REACH = 2.9;
     private static final Pattern STICK = Pattern.compile("teleport stick", Pattern.CASE_INSENSITIVE);
     private static final Pattern SELECTOR = Pattern.compile("map selector", Pattern.CASE_INSENSITIVE);
     private static final Pattern NEXT = Pattern.compile("next page", Pattern.CASE_INSENSITIVE);
-    private static final Pattern RANDOM = Pattern.compile("random", Pattern.CASE_INSENSITIVE);
+    private static final Pattern RANDOM = Pattern.compile("^random map$", Pattern.CASE_INSENSITIVE);
 
     /** Stopped from outside (/req stop, Esc, the plugin stopping): no message from the run itself. */
     static final class Stop extends Exception {
@@ -78,6 +80,8 @@ final class Run implements Runnable {
     /** The menu it has open (closed when it ends early). */
     private volatile ServerMenu menu;
     private volatile String opened;
+    /** The hotbar slot held before the stick (-1: not changed). */
+    private volatile int heldBefore = -1;
 
     Run(PluginContext ctx, Owner owner, Lobby.Mode mode, String map) {
         this.ctx = ctx;
@@ -107,16 +111,24 @@ final class Run implements Runnable {
         return String.join(", ", marks) + (opened != null ? " (menu from " + opened + ")" : "");
     }
 
-    private synchronized void mark(String what) { marks.add(what + " " + (System.currentTimeMillis() - at)); }
+    private synchronized void mark(String what) {
+        marks.add(what + " " + String.format(java.util.Locale.ROOT, "%.1fs", (System.currentTimeMillis() - at) / 1000.0));
+    }
 
-    /** Cleans up on the client thread: stops a turn, drops the menu ask and closes a menu it had open. */
-    void cleanUp(boolean keepMenu) {
+    /**
+     * Cleans up on the client thread: stops its turn, drops its menu ask, and unless it joined a game,
+     * closes a menu it had open and holds the slot from before the stick again.
+     */
+    void cleanUp(boolean joined) {
         Controls c = ctx.game().controls();
         if (c == null) return;
         c.stopTurn();
         c.takeNextMenu(0, m -> { });
+        if (joined) return;
         ServerMenu m = menu;
-        if (m != null && !keepMenu && !m.closed()) m.close();
+        if (m != null && !m.closed()) m.close();
+        int slot = heldBefore;
+        if (slot >= 0 && ctx.game().player() != null) c.selectSlot(slot);
     }
 
     // ------------------------------------------------------------------ the steps
@@ -147,15 +159,18 @@ final class Run implements Runnable {
         if (npc == null) throw new Failed("No " + mode.label + " NPC here");
         mark("NPC found");
 
-        // 2. Too far: the Teleport Stick, once
-        if (npc.distance > REACH) {
+        // 2. Out of reach: the Teleport Stick (a second time if the first left it short)
+        for (int use = 0; use < 2 && npc.reach > REACH; use++) {
             step = "Teleporting to the NPC";
             int stick = client(this::stickSlot);
             if (stick < 0) throw new Failed("Equip the Teleport Stick (Collectibles > Gadgets)");
             Npc to = npc;
             double[] aim = client(() -> {
                 LocalPlayer me = ctx.game().player();
-                if (me.hotbarSlot() != stick) controls().selectSlot(stick);
+                if (me.hotbarSlot() != stick) {
+                    if (heldBefore < 0) heldBefore = me.hotbarSlot();
+                    controls().selectSlot(stick);
+                }
                 return Lobby.stickAim(to.x, to.y, to.z, me.x(), me.z(), random);
             });
             turnTo(aim[0], aim[1], aim[2], 35 + random.nextInt(16));
@@ -168,8 +183,8 @@ final class Run implements Runnable {
             sleep(10, 20);
             Npc again = client(this::findNpc);
             if (again != null) npc = again;
-            if (npc.distance > REACH + 1.5) throw new Failed("Couldn't get to the NPC");
         }
+        if (npc.reach > REACH) throw new Failed("Couldn't get close enough to the NPC");
 
         // 3. The NPC (whatever is held stays: clicking an entity doesn't use it)
         turnTo(npc.x, npc.y + 1.5, npc.z, 35 + random.nextInt(16));
@@ -179,17 +194,18 @@ final class Run implements Runnable {
         mark("aimed at NPC");
         AtomicReference<ServerMenu> next = new AtomicReference<>();
         ServerMenu npcMenu = null;
-        String[] tries = {"right-click", "left-click", "right-click", "left-click"};
+        // one click, then time for the menu to come (a slow connection), before trying the other button
+        String[] tries = {"right-click", "left-click", "right-click"};
         for (int i = 0; i < tries.length && npcMenu == null; i++) {
             Npc target = npc;
             boolean left = i % 2 == 1;
             boolean ok = client(() -> {
                 Entity e = target.entity;
-                controls().takeNextMenu(3000, next::set);
+                controls().takeNextMenu(4000, next::set);
                 return left ? controls().attack(e) : controls().interact(e);
             });
             if (!ok) throw new Failed("The NPC is gone");
-            npcMenu = waitFor(next::get, 500, 10);
+            npcMenu = waitFor(next::get, 1500, 10);
             if (npcMenu != null) opened = tries[i];
             else sleep(30, 60);
         }
@@ -225,15 +241,20 @@ final class Run implements Runnable {
             List<String> names = names(shown);
             seen = key(shown);
             step = page == 0 ? "Looking for " + map : "Looking for " + map + " (page " + (page + 1) + ")";
-            if (Lobby.norm(map).equals("random")) {
-                int rnd = Lobby.find(names, RANDOM);
+            boolean random = Lobby.norm(map).equals("random");
+            if (random) {
+                int rnd = Lobby.find(names, RANDOM);   // Random Map, never Random Favorite
                 if (rnd < 0) rnd = slotWithId(shown, "minecraft:fireworks");
                 if (rnd >= 0) return join(shown, rnd, "Random map");
+            } else {
+                int hit = Lobby.pick(names, map);
+                if (hit >= 0) return join(shown, hit, Lobby.strip(names.get(hit)));
             }
-            int hit = Lobby.pick(names, map);
-            if (hit >= 0) return join(shown, hit, Lobby.strip(names.get(hit)));
             int more = Lobby.find(names, NEXT);
-            if (more < 0) return null;   // not in rotation
+            if (more < 0) {
+                if (random) throw new Failed("No Random Map in the map list");
+                return null;   // not in rotation
+            }
             sleep(20, 30);
             click(shown, more, next);
         }
@@ -245,8 +266,8 @@ final class Run implements Runnable {
         sleep(20, 35);
         step = "Joining " + name;
         int worlds = owner.worlds();
-        if (!list.click(slot)) throw new Failed("The map list closed");
-        menu = null;   // the server closes it as it sends you
+        if (!client(() -> list.click(slot))) throw new Failed("The map list closed");
+        // the menu stays ours until the server sends you on: a failure or a stop before then closes it
         mark("clicked map");
         if (waitFor(() -> owner.worlds() > worlds ? Boolean.TRUE : null, 10000, 20) == null) throw new Failed("Didn't join the game");
         mark("joined");
@@ -260,7 +281,7 @@ final class Run implements Runnable {
             controls().takeNextMenu(3000, next::set);
             return null;
         });
-        if (!m.click(slot)) throw new Failed("The menu closed");
+        if (!client(() -> m.click(slot))) throw new Failed("The menu closed");
     }
 
     /** Turns to a point; moving the mouse during the turn changes the aim, so it's checked and tried again (3 times). */
@@ -319,17 +340,20 @@ final class Run implements Runnable {
     static final class Npc {
         final Entity entity;
         final double x, y, z, distance;
+        /** From your eyes to its box, as the game measures reach. */
+        final double reach;
 
-        Npc(Entity entity, double distance) {
+        Npc(Entity entity, double distance, double reach) {
             this.entity = entity;
             this.x = entity.x();
             this.y = entity.y();
             this.z = entity.z();
             this.distance = distance;
+            this.reach = reach;
         }
     }
 
-    /** The mode's NPC: a player under the hologram with the mode's name (Hypixel's NPCs first, then anyone). */
+    /** The mode's NPC: a Hypixel NPC (not a real player) under the hologram with the mode's name. */
     private Npc findNpc() {
         World w = ctx.game().world();
         LocalPlayer me = ctx.game().player();
@@ -337,19 +361,16 @@ final class Run implements Runnable {
         List<Entity> holos = new ArrayList<>();
         for (Entity e : w.entities()) if ("ArmorStand".equals(e.type()) && Lobby.holoNames(e.customName(), mode)) holos.add(e);
         if (holos.isEmpty()) return null;
-        List<Player> npcs = new ArrayList<>(), people = new ArrayList<>();
-        for (Player p : w.players()) {
-            people.add(p);
-            if (p.uuid() != null && p.uuid().version() != 4) npcs.add(p);
-        }
+        List<Player> npcs = new ArrayList<>();
+        for (Player p : w.players()) if (p.uuid() != null && p.uuid().version() != 4) npcs.add(p);   // real players are version 4
         Npc best = null;
         for (Entity h : holos) {
-            for (Player p : npcs.isEmpty() ? people : npcs) {
+            for (Player p : npcs) {
                 double dx = p.x() - h.x(), dz = p.z() - h.z();
                 if (dx * dx + dz * dz > 2.25 || Math.abs(p.y() - h.y()) > 4) continue;
                 double d = Math.sqrt(Math.pow(p.x() - me.x(), 2) + Math.pow(p.y() - me.y(), 2) + Math.pow(p.z() - me.z(), 2));
                 if (d < 0.3) continue;   // that's you
-                if (best == null || d < best.distance) best = new Npc(p, d);
+                if (best == null || d < best.distance) best = new Npc(p, d, Lobby.reach(me.x(), me.y(), me.z(), p.x(), p.y(), p.z()));
             }
         }
         return best;
