@@ -28,6 +28,11 @@ public final class SelfTest {
         check(Lobby.pick(page, "page") == -1 && Lobby.pick(page, "random") == -1 && Lobby.pick(page, "close") == -1, "buttons aren't maps");
         check(Lobby.pick(page, "aquarium") == -1, "missing map");
         check(Lobby.pick(Arrays.asList("§aEnclosed", "§aClose"), "enclosed") == 0, "a map with a button's word in it");
+        // Hypixel's real selector (from a recording): the arrow's name, Go Back, NEW! maps
+        List<String> real = Arrays.asList("§aAtlas Prime §b§lNEW!", "§eLeft-click for next page!", "§aGo Back", "§bRandom Favorite");
+        check(Lobby.pick(real, "page") == -1 && Lobby.pick(real, "left") == -1 && Lobby.pick(real, "go") == -1, "real buttons aren't maps");
+        check(Lobby.pick(real, "atlas prime") == 0 && Lobby.mapName(real.get(0)).equals("Atlas Prime"), "a NEW! map");
+        check(Lobby.find(real, java.util.regex.Pattern.compile("next page", java.util.regex.Pattern.CASE_INSENSITIVE)) == 1, "the real next page arrow");
         check(Lobby.pick(Arrays.asList("§aHollow Nights"), "llow") == -1, "not anywhere in the name");
         check(Lobby.find(Arrays.asList("§bRandom Favorite", "§aRandom Map"), java.util.regex.Pattern.compile("^random map$", java.util.regex.Pattern.CASE_INSENSITIVE)) == 1,
                 "Random Map, not Random Favorite");
