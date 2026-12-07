@@ -177,8 +177,11 @@ final class Run implements Runnable {
             sleep(10, 20);
             double[] before = client(this::position);
             mark("aimed stick");
-            if (!client(() -> controls().useItem())) throw new Failed("Couldn't use the Teleport Stick");
-            waitFor(() -> client(() -> moved(before, 1.5) ? Boolean.TRUE : null), 1500, 20);
+            // whether it moved you is what counts: Prism 0.51.0's useItem() says false for a stick
+            // even though the use went to the server
+            client(() -> controls().useItem());
+            Boolean went = waitFor(() -> client(() -> moved(before, 1.5) ? Boolean.TRUE : null), 1500, 20);
+            if (went == null && use == 1) throw new Failed("The Teleport Stick didn't move you");
             mark("teleported");
             sleep(10, 20);
             Npc again = client(this::findNpc);
