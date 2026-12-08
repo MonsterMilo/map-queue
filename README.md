@@ -43,6 +43,7 @@ seconds. After a slow-down it waits 10 seconds before the next /req.
 ## Build
 
 ```
+mkdir -p libs
 curl -fsSL -o libs/prism-api.jar https://github.com/MonsterMilo/prism/releases/download/v0.51.0/prism-api.jar
 gradle build          # build/libs/map-queue.jar, and the self test
 tests/fake-game.sh /path/to/prism   # runs it in Prism's stand-in game (Linux)
