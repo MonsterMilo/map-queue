@@ -19,6 +19,7 @@ grep -q "SERVER GOT C0EPacketClickWindow 8 35 0 0 §aNext Page" "$O" || fail "di
 grep -E "GAME RECV .* (S2DPacketOpenWindow|S30PacketWindowItems|S2EPacketCloseWindow)" "$O" && fail "a lobby menu reached the game"
 grep -q "GAME SCREEN .*GuiChest" "$O" && fail "a lobby menu showed"
 grep -q "Couldn.t queue" "$O" && fail "/req said something went wrong: $(grep "Couldn.t queue" "$O")"
+wait_for "$O" "GAME ACTIONBAR §a✔ §dLighthouse"   # the run has seen the new world
 say "/req last"
 T="[0-9.]*s"
 wait_for "$O" "Last /req §8» §7in lobby $T, NPC found $T, aimed stick $T, teleported $T, aimed at NPC $T, NPC menu open $T, clicked selector $T, map page 1 $T, map page 2 $T, clicked map $T, joined $T (menu from right-click)"
