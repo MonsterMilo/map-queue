@@ -365,7 +365,7 @@ final class Run implements Runnable {
         for (Entity e : w.entities()) if ("ArmorStand".equals(e.type()) && Lobby.holoNames(e.customName(), mode)) holos.add(e);
         if (holos.isEmpty()) return null;
         List<Player> npcs = new ArrayList<>();
-        for (Player p : w.players()) if (p.uuid() != null && p.uuid().version() != 4) npcs.add(p);   // real players are version 4
+        for (Player p : w.players()) if (p.uuid() != null && p.uuid().version() == 2) npcs.add(p);   // Hypixel NPCs are version 2
         Npc best = null;
         for (Entity h : holos) {
             for (Player p : npcs) {
