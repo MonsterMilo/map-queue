@@ -28,6 +28,7 @@ lobby first).
 | `/req <map>` | Queues that map in your last Bed Wars mode (Doubles at first) |
 | `/req <mode> <map>` | Queues it in a mode: `solo`, `doubles`, `3s`, `4s`, `4v4` |
 | `/req random` | Picks Random Map (never Random Favorite) |
+| `/req list` (or `/req <mode> list`) | Queues a random map from your map list; one that isn't in rotation is skipped for the next |
 | `/req stop` (or `cancel`) | Stops |
 | `/req last` (or `times`) | When each step of the last /req happened |
 
@@ -39,6 +40,7 @@ seconds. After a slow-down it waits 10 seconds before the next /req.
 ## Settings
 
 - Cover the screen (on): hides the game behind a plain screen while /req works
+- Map list: maps for `/req list`, comma separated. Prism's Auto requeue and Auto Dodge can queue from it too
 
 ## Build
 

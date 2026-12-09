@@ -33,6 +33,9 @@ public final class MapQueuePlugin implements Plugin, Run.Owner {
 
     private PluginContext ctx;
     private Setting<Boolean> cover;
+    private Setting<String> maps;
+    /** /req list: the list's other maps, tried in turn when one isn't in rotation. */
+    private final java.util.ArrayDeque<String> listLeft = new java.util.ArrayDeque<>();
     private final AtomicInteger worlds = new AtomicInteger();
 
     private volatile Run run;
@@ -47,11 +50,12 @@ public final class MapQueuePlugin implements Plugin, Run.Owner {
     @Override
     public void onEnable(PluginContext ctx) {
         this.ctx = ctx;
-        cover = ctx.settings().section("req", "Map Queue").toggle("cover", "Cover the screen", true)
-                .describe("Hides the game behind a plain screen while /req works");
+        prism.api.settings.Section sec = ctx.settings().section("req", "Map Queue");
+        cover = sec.toggle("cover", "Cover the screen", true).describe("Hides the game behind a plain screen while /req works");
+        maps = sec.text("maps", "Map list", "").describe("Maps for /req list, comma separated: it queues one at random");
         ctx.commands().register(Command.builder("req")
                 .description("Queues a Bed Wars map from the lobby")
-                .usage("<map> | random | <mode> <map> | stop | last")
+                .usage("<map> | random | list | <mode> <map> | stop | last")
                 .executes(this::command)
                 .build());
         ctx.events().on(PacketReceiveEvent.class, e -> {
@@ -122,7 +126,25 @@ public final class MapQueuePlugin implements Plugin, Run.Owner {
         if (map.isEmpty()) throw new CommandException("Which map? /req <mode> <map>");
         if (mode == null) mode = lastMode != null ? lastMode : Lobby.Mode.DOUBLES;
         lastMode = mode;
+        listLeft.clear();
+        if (map.equalsIgnoreCase("list")) {
+            List<String> list = listed(maps.get());
+            if (list.isEmpty()) throw new CommandException("Your map list is empty: add maps in Map Queue's settings");
+            java.util.Collections.shuffle(list);
+            listLeft.addAll(list);
+            map = listLeft.poll();
+        }
         start(mode, map);
+    }
+
+    /** The map list's names: comma (or new line) separated, trimmed, no repeats. */
+    static List<String> listed(String text) {
+        java.util.LinkedHashMap<String, String> out = new java.util.LinkedHashMap<>();
+        for (String part : (text == null ? "" : text).split("[,\\n]")) {
+            String m = part.trim();
+            if (!m.isEmpty()) out.putIfAbsent(m.toLowerCase(Locale.ROOT), m);
+        }
+        return new java.util.ArrayList<>(out.values());
     }
 
     private void start(Lobby.Mode mode, String map) {
@@ -137,6 +159,7 @@ public final class MapQueuePlugin implements Plugin, Run.Owner {
     /** Stops a run from outside (client thread). {@code why}: null when you stopped it yourself. */
     private void stop(Run r, String why) {
         if (run != r) return;
+        listLeft.clear();
         r.stopped = true;
         finish(r, false);
         ctx.game().say("Stopped queuing " + Style.PLACE + r.map + Style.TEXT + (why == null ? "." : " (" + why + ")."));
@@ -149,8 +172,13 @@ public final class MapQueuePlugin implements Plugin, Run.Owner {
             if (run != r) return;
             finish(r, done != null);
             if (why != null) {
+                listLeft.clear();
                 if (why.equals(Lobby.SLOW_DOWN)) slowUntil = System.currentTimeMillis() + SLOW_DOWN_WAIT;
                 ctx.game().say(Style.BAD + "Couldn't queue " + Style.PLACE + r.map + Style.BAD + ": " + why + ".");
+            } else if (done == null && !listLeft.isEmpty()) {   // /req list: the next map on the list
+                ctx.game().say(Style.PLACE + r.map + Style.TEXT + " isn't in rotation, trying " + Style.PLACE + listLeft.peek() + Style.TEXT + ".");
+                start(r.mode, listLeft.poll());
+                return;
             } else if (done == null) {
                 ctx.game().say(Style.PLACE + r.map + Style.TEXT + " isn't in rotation for " + Style.VALUE + r.mode.label + Style.TEXT + ".");
             } else {
