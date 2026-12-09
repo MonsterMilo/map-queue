@@ -23,6 +23,11 @@ public final class SelfTest {
         List<String> page = Arrays.asList(null, "§aLighthouse", "§aLight Tower", "§aGlacier", "§aNext Page", "§aRandom Map", "§cClose");
         check(MapQueuePlugin.listed(" Lighthouse, aquarium ,,lighthouse\nGlacier").equals(Arrays.asList("Lighthouse", "aquarium", "Glacier")),
                 "map list: trimmed, no repeats, commas or lines");
+        check(MapQueuePlugin.without(Arrays.asList("Lighthouse", "Glacier"), "Lighthouse").equals(Arrays.asList("Glacier")), "list not the map you're in");
+        check(MapQueuePlugin.without(Arrays.asList("light", "Glacier"), "Lighthouse").equals(Arrays.asList("Glacier")), "list entry by start");
+        check(MapQueuePlugin.without(Arrays.asList("tower", "Glacier"), "Light Tower").equals(Arrays.asList("Glacier")), "list entry by word");
+        check(MapQueuePlugin.without(Arrays.asList("Lighthouse"), "Lighthouse").equals(Arrays.asList("Lighthouse")), "the only map stays");
+        check(MapQueuePlugin.without(Arrays.asList("Aquarium", "Glacier"), "Lighthouse").size() == 2, "other maps stay");
         check(MapQueuePlugin.listed("").isEmpty() && MapQueuePlugin.listed(null).isEmpty(), "empty map list");
         check(Lobby.pick(page, "lighthouse") == 1, "exact map");
         check(Lobby.pick(page, "light") == 1, "map by start (first wins)");
