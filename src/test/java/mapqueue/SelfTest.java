@@ -21,6 +21,9 @@ public final class SelfTest {
         check(Lobby.holoNames("§bDoubles§7 [v1.11.3]", Lobby.Mode.DOUBLES) && !Lobby.holoNames("§bDoubles§7 [v1.11.3]", Lobby.Mode.SOLO)
                 && Lobby.holoNames("§b4v4", Lobby.Mode.FOUR_V_FOUR) && !Lobby.holoNames("§b4v4v4v4", Lobby.Mode.FOUR_V_FOUR), "holograms");
         List<String> page = Arrays.asList(null, "§aLighthouse", "§aLight Tower", "§aGlacier", "§aNext Page", "§aRandom Map", "§cClose");
+        check(MapQueuePlugin.listed(" Lighthouse, aquarium ,,lighthouse\nGlacier").equals(Arrays.asList("Lighthouse", "aquarium", "Glacier")),
+                "map list: trimmed, no repeats, commas or lines");
+        check(MapQueuePlugin.listed("").isEmpty() && MapQueuePlugin.listed(null).isEmpty(), "empty map list");
         check(Lobby.pick(page, "lighthouse") == 1, "exact map");
         check(Lobby.pick(page, "light") == 1, "map by start (first wins)");
         check(Lobby.pick(page, "tower") == 2, "map by part");
