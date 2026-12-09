@@ -55,7 +55,7 @@ public final class MapQueuePlugin implements Plugin, Run.Owner {
         maps = sec.text("maps", "Map list", "").describe("Maps for /req list, comma separated: it queues one at random");
         ctx.commands().register(Command.builder("req")
                 .description("Queues a Bed Wars map from the lobby")
-                .usage("<map> | random | list | <mode> <map> | stop | last")
+                .usage("<map> | random | list [not <map>] | <mode> <map> | stop | last")
                 .executes(this::command)
                 .build());
         ctx.events().on(PacketReceiveEvent.class, e -> {
@@ -127,9 +127,11 @@ public final class MapQueuePlugin implements Plugin, Run.Owner {
         if (mode == null) mode = lastMode != null ? lastMode : Lobby.Mode.DOUBLES;
         lastMode = mode;
         listLeft.clear();
-        if (map.equalsIgnoreCase("list")) {
+        String lower = map.toLowerCase(Locale.ROOT);
+        if (lower.equals("list") || lower.startsWith("list not ")) {
             List<String> list = listed(maps.get());
             if (list.isEmpty()) throw new CommandException("Your map list is empty: add maps in Map Queue's settings");
+            if (lower.startsWith("list not ")) list = without(list, map.substring("list not ".length()).trim());
             java.util.Collections.shuffle(list);
             listLeft.addAll(list);
             map = listLeft.poll();
@@ -145,6 +147,18 @@ public final class MapQueuePlugin implements Plugin, Run.Owner {
             if (!m.isEmpty()) out.putIfAbsent(m.toLowerCase(Locale.ROOT), m);
         }
         return new java.util.ArrayList<>(out.values());
+    }
+
+    /** The list without the maps that name {@code skip} (a list entry can be the start of a word: "light"), unless that leaves none. */
+    static List<String> without(List<String> list, String skip) {
+        String s = skip.toLowerCase(Locale.ROOT);
+        List<String> out = new java.util.ArrayList<>();
+        for (String m : list) {
+            String e = m.toLowerCase(Locale.ROOT);
+            boolean names = s.equals(e) || s.startsWith(e) || (" " + s).contains(" " + e);
+            if (!names) out.add(m);
+        }
+        return out.isEmpty() ? list : out;
     }
 
     private void start(Lobby.Mode mode, String map) {

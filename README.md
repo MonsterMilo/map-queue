@@ -28,7 +28,7 @@ lobby first).
 | `/req <map>` | Queues that map in your last Bed Wars mode (Doubles at first) |
 | `/req <mode> <map>` | Queues it in a mode: `solo`, `doubles`, `3s`, `4s`, `4v4` |
 | `/req random` | Picks Random Map (never Random Favorite) |
-| `/req list` (or `/req <mode> list`) | Queues a random map from your map list; one that isn't in rotation is skipped for the next |
+| `/req list` (or `/req <mode> list`) | Queues a random map from your map list; one that isn't in rotation is skipped for the next. `/req list not <map>` leaves that map out unless it's the only one (Prism's Auto Dodge skips the map you dodged) |
 | `/req stop` (or `cancel`) | Stops |
 | `/req last` (or `times`) | When each step of the last /req happened |
 
